@@ -6,6 +6,7 @@
   const sb = supabase.createClient(URL_, KEY), en = () => { try { return localStorage.getItem('luiza-lang') === 'en' } catch { return false } }, t = (pt, e) => en() ? e : pt;
   const css = document.createElement('style');
   css.textContent = `body>dialog.lc,body>dialog.lu{visibility:visible!important}dialog.lc::before,dialog.lu::before{display:none!important}.lc{border:0;margin:0;padding:max(24px,env(safe-area-inset-top)) 24px 32px;width:100%;height:100%;max-width:none;max-height:none;background:linear-gradient(#22314f,#1d4f63 45%,#22314f);color:#f3f6fc;overflow:auto}.lc[open]{display:grid;place-items:center}.lc form{width:100%;max-width:340px;display:grid;grid-template-columns:minmax(0,1fr)!important;gap:14px;padding:0}.lc form>*{grid-column:1!important}.lc img{width:min(46vw,170px,24dvh);height:auto;margin:0 auto}.lc h2{text-align:center;font-size:26px;margin:0}.lc p{margin:0;text-align:center;color:#c8d3e8}.lc label{display:grid;gap:6px;font-weight:600}.lc input{font:inherit;font-size:16px;padding:14px;border-radius:14px;border:1px solid #4a5d86;background:#131f38;color:#f3f6fc;width:100%}.lc button{font:inherit;font-weight:700;min-height:50px;border-radius:16px;border:0;cursor:pointer;background:#bfe593;color:#14233f}.lc button.gg{background:#fff;color:#1f1f1f}.lc button.alt{background:none;color:#bfe593}.lc button:disabled{opacity:.6}.lc .er{color:#ffab98;min-height:1.5em}.lu{position:fixed;inset:0;margin:auto;height:fit-content;box-shadow:0 24px 70px #0009;border:1px solid #ffffff1f;border-radius:28px;padding:24px 22px;max-width:340px;width:calc(100% - 40px);background:#22314f;color:#f3f6fc;text-align:center}.lu::backdrop{background:#0b132599;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}.lu img{height:140px;width:140px;object-fit:cover;object-position:top;margin:0 auto 8px;display:block}@media(prefers-reduced-motion:no-preference){.lu[open]{animation:luin .4s cubic-bezier(.2,.9,.3,1.2)}@keyframes luin{from{opacity:0;transform:scale(.86)}}}.lu h2{margin:0 0 8px;font-size:22px}.lu p{margin:0 0 18px;color:#c8d3e8}.lu button{font:inherit;font-weight:700;width:100%;min-height:50px;border-radius:16px;border:0;cursor:pointer;background:#bfe593;color:#14233f}`;
+  css.textContent += '.lu .pn{list-style:none;margin:14px 0 0;padding:0;text-align:left;display:grid;gap:10px;color:#c8d3e8;font-size:15px}.lu .pn b{display:block;color:#f3f6fc;font-size:16px}.lu .pn li{padding:12px 14px;border-radius:14px;background:#2e4063}.lu .ph{font-size:14px;margin-top:10px}.lu [role=status]:empty{display:none}.lu button.lt{background:none;color:#bfe593;margin-top:4px}';
   document.head.append(css);
 
   /* ---------- conta ---------- */
@@ -56,7 +57,7 @@
     } else if (invite) { err = await redeem(invite); if (!err) { invite = ''; return } }
     await splash; await login(err);
   })();
-  window.LC = { backup: () => backup() };
+  window.LC = { backup: () => backup(), push: () => push() };
   sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && started) location.reload() });
 
   /* ---------- dados ---------- */
@@ -121,6 +122,57 @@
     }
     draw(); d.showModal(); load();
   }
+
+  /* ---------- avisos na tela de bloqueio ---------- */
+  /* no iPhone só existe no app aberto pelo ícone da Tela de Início */
+  const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const worker = async () => { await navigator.serviceWorker.register('sw.js'); return navigator.serviceWorker.ready };
+  const bytes = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  async function call(body) {
+    const { data } = await sb.auth.getSession();
+    const r = await fetch(URL_ + '/functions/v1/avisos', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + data.session?.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('avisos ' + r.status); return r.json();
+  }
+  async function subOn() {
+    const reg = await worker(); let s = await reg.pushManager.getSubscription();
+    if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes((await call({})).key) });
+    const j = s.toJSON(), { data } = await sb.auth.getUser();
+    ok(await sb.from('push_subs').upsert({ endpoint: s.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, lang: en() ? 'en' : 'pt', active: true, user_id: data.user.id }));
+    ls.set('luiza-push', '1'); return s;
+  }
+  async function subOff() {
+    const s = await (await worker()).pushManager.getSubscription();
+    if (s) { ok(await sb.from('push_subs').update({ active: false }).eq('endpoint', s.endpoint)); await s.unsubscribe() }
+    ls.set('luiza-push', null);
+  }
+  /* o iPhone pode trocar o endereço de envio: confere ao abrir o app e quando muda o idioma */
+  if (can) open.then(() => { const renew = () => { if (ls.get('luiza-push') && Notification.permission === 'granted') subOn().catch(() => {}) }; renew(); document.getElementById('lang')?.addEventListener('click', () => setTimeout(renew, 200)) }, () => {});
+  function push() {
+    const d = document.createElement('dialog'); d.className = 'lu'; d.setAttribute('aria-labelledby', 'pnh'); document.body.append(d); d.onclose = () => { ls.set('luiza-push-ask', '1'); d.remove() };
+    let msg = '', busy = false;
+    const run = async f => { busy = true; msg = ''; draw(); try { msg = await f() || '' } catch { msg = t('Não deu certo. Confira a internet e tente de novo.', 'It did not work. Check the internet and try again.') } busy = false; draw() };
+    const test = async s => (await call({ test: s.endpoint })).sent ? t('Mandei um aviso de teste. Ele chega em alguns segundos.', 'I sent a test alert. It arrives in a few seconds.') : t('Os avisos estão ligados, mas o teste não saiu. Tente de novo daqui a pouco.', 'Alerts are on, but the test was not sent. Try again in a moment.');
+    function draw() {
+      if (!d.isConnected) return;
+      const on = can && Notification.permission === 'granted' && ls.get('luiza-push'), no = can && Notification.permission === 'denied';
+      const title = on ? t('Avisos ligados', 'Alerts are on') : t('Quer receber avisos?', 'Want to get alerts?');
+      const text = !can ? t('Abra o app pelo ícone na Tela de Início do iPhone. Os avisos não funcionam dentro do Safari.', 'Open the app from its Home Screen icon. Alerts do not work inside Safari.')
+        : no ? t("Os avisos estão bloqueados neste celular. Abra Ajustes, toque em Notificações, escolha Luiza's Cleaning e ligue Permitir Notificações.", "Alerts are blocked on this phone. Open Settings, tap Notifications, choose Luiza's Cleaning and turn on Allow Notifications.")
+        : t('Eles chegam na tela de bloqueio, mesmo com o app fechado:', 'They arrive on the lock screen, even with the app closed:');
+      d.innerHTML = `<h2 id="pnh">${title}</h2><p>${text}</p>${can && !no ? `<ul class="pn"><li><b>${t('Pagamento', 'Payment')}</b>${t('No dia seguinte à limpeza, às 9h', 'The day after the cleaning, at 9 AM')}</li><li><b>${t('Limpeza de amanhã', "Tomorrow's cleaning")}</b>${t('Horário e quem vai, às 18h', 'Time and who is going, at 6 PM')}</li><li><b>${t('Atualização do app', 'App update')}</b>${t('Quando sair uma versão nova', 'When a new version is out')}</li></ul><p class="ph">${t('Horários do Reino Unido.', 'UK time.')}</p>` : ''}<p role="status">${msg}</p>${can && !no ? `<button data-a="${on ? 'test' : 'on'}" ${busy ? 'disabled' : ''}>${busy ? t('Aguarde…', 'Please wait…') : on ? t('Enviar um teste', 'Send a test') : t('Ligar avisos', 'Turn on alerts')}</button>` : ''}${on ? `<button class="lt" data-a="off" ${busy ? 'disabled' : ''}>${t('Desligar neste celular', 'Turn off on this phone')}</button>` : ''}<button class="lt" data-a="x">${on || !can || no ? t('Fechar', 'Close') : t('Agora não', 'Not now')}</button>`;
+    }
+    d.onclick = e => {
+      const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+      if (a === 'x') return d.close();
+      /* a pergunta do iPhone precisa sair direto do toque, antes de qualquer espera */
+      if (a === 'on') { const ask = Notification.requestPermission(); return run(async () => { if (await ask !== 'granted') return Notification.permission === 'denied' ? '' : t('Falta tocar em Permitir.', 'You still need to tap Allow.'); return test(await subOn()) }) }
+      if (a === 'test') return run(async () => test(await subOn()));
+      run(subOff);
+    };
+    draw(); d.showModal();
+  }
+  /* oferece uma vez em cada celular, depois do PIN e das novidades */
+  if (can) open.then(() => { const offer = setInterval(() => { if (ls.get('luiza-push-ask') || Notification.permission !== 'default') return clearInterval(offer); if (free() && mine('settings/lock') && !document.body.classList.contains('lock')) { clearInterval(offer); push() } }, 1500) }, () => {});
 
   /* ---------- arquivos: no celular abre o compartilhar, no computador baixa ---------- */
   const downloads = { save: async ({ filename, data }) => {
