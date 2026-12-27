@@ -15,7 +15,7 @@
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), installed = navigator.standalone === true || matchMedia('(display-mode:standalone)').matches;
   /* No iPhone, sem manifest, o ícone guarda o endereço aberto com o link, e o primeiro acesso acontece já dentro do app. */
   if (!ios) { const m = document.createElement('link'); m.rel = 'manifest'; m.href = 'manifest.webmanifest'; document.head.append(m) }
-  let invite = codeOf(location.hash);
+  let invite = codeOf(location.hash) || codeOf(location.search);
   if (invite && invite === ls.get('luiza-link')) invite = '';
   const allowed = async () => { const { data, error } = await sb.from('members').select('user_id').maybeSingle(); if (error) throw error; return !!data };
   const ERR = {
@@ -37,6 +37,8 @@
       const d = document.createElement('dialog'); d.className = 'lc'; d.addEventListener('cancel', e => e.preventDefault()); document.body.append(d);
       const logo = `<img src="logo.webp" width="520" height="625" alt="Luiza's Cleaning">`;
       const guide = () => {
+        /* o iPhone pode cortar o que vem depois do # ao criar o ícone, então o código vai também no endereço; ele vale uma vez só */
+        history.replaceState(null, '', location.pathname + '?entrar=' + invite + '#entrar=' + invite);
         d.innerHTML = `<form>${logo}<h2>${t('Coloque o app no iPhone', 'Add the app to your iPhone')}</h2><ol><li>${t('Toque em <b>Compartilhar</b>, o quadradinho com a seta para cima.', 'Tap <b>Share</b>, the square with the arrow up.')}</li><li>${t('Escolha <b>Adicionar à Tela de Início</b>.', 'Choose <b>Add to Home Screen</b>.')}</li><li>${t('Abra o app pelo ícone novo e crie seu nome e PIN.', 'Open the app from the new icon and create your name and PIN.')}</li></ol><p class="er" role="status"></p><button type="button">${t('Copiar código de acesso', 'Copy access code')}</button><button type="button" class="alt">${t('Usar só no navegador', 'Use in the browser only')}</button></form>`;
         const [a, b] = d.querySelectorAll('button'), er = d.querySelector('.er');
         a.onclick = async () => { try { await navigator.clipboard.writeText(invite); er.textContent = t('Copiado. Só precisa colar se o app pedir.', 'Copied. You only need to paste it if the app asks.') } catch { er.textContent = invite } };
