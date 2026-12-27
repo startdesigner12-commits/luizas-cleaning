@@ -1,19 +1,19 @@
-/* Liga o app ao Supabase: cada aparelho é liberado por um link de uso único, com dados sincronizados e aviso de atualização.
+/* Liga o app ao Supabase: cada aparelho é liberado por um link de uso limitado, com dados sincronizados e aviso de atualização.
    A chave abaixo é pública por definição. Quem protege os dados são as regras (RLS) do banco. */
 (() => {
   const URL_ = 'https://tdhmivtdmfyxghtkbrqa.supabase.co', KEY = 'sb_publishable_bXS4aivNqKqVYVY4XEyFvA_mxdWY8Mj';
   const VERSION = document.querySelector('meta[name=app-version]').content;
   const sb = supabase.createClient(URL_, KEY), en = () => { try { return localStorage.getItem('luiza-lang') === 'en' } catch { return false } }, t = (pt, e) => en() ? e : pt;
   const css = document.createElement('style');
-  css.textContent = `body>dialog.lc,body>dialog.lu{visibility:visible!important}dialog.lc::before,dialog.lu::before{display:none!important}.lc{border:0;margin:0;padding:max(24px,env(safe-area-inset-top)) 24px 32px;width:100%;height:100%;max-width:none;max-height:none;background:linear-gradient(#22314f,#1d4f63 45%,#22314f);color:#f3f6fc;overflow:auto}.lc[open]{display:grid;place-items:center}.lc form{width:100%;max-width:340px;display:grid;grid-template-columns:minmax(0,1fr)!important;gap:14px;padding:0}.lc form>*{grid-column:1!important}.lc img{width:min(46vw,170px,24dvh);height:auto;margin:0 auto}.lc h2{text-align:center;font-size:26px;margin:0}.lc ol{margin:0;padding-left:22px;display:grid;gap:10px;line-height:1.4;list-style:decimal}.lc p{margin:0;text-align:center;color:#c8d3e8}.lc label{display:grid;gap:6px;font-weight:600}.lc input{font:inherit;font-size:16px;padding:14px;border-radius:14px;border:1px solid #4a5d86;background:#131f38;color:#f3f6fc;width:100%}.lc button{font:inherit;font-weight:700;min-height:50px;border-radius:16px;border:0;cursor:pointer;background:#bfe593;color:#14233f}.lc button.gg{background:#fff;color:#1f1f1f}.lc button.alt{background:none;color:#bfe593}.lc button:disabled{opacity:.6}.lc .er{color:#ffab98;min-height:1.5em}.lu{border:0;border-radius:26px;padding:26px 22px;max-width:340px;width:calc(100% - 40px);background:#22314f;color:#f3f6fc;text-align:center}.lu::backdrop{background:#0b1325b3}.lu h2{margin:0 0 8px;font-size:22px}.lu p{margin:0 0 18px;color:#c8d3e8}.lu button{font:inherit;font-weight:700;width:100%;min-height:50px;border-radius:16px;border:0;cursor:pointer;background:#bfe593;color:#14233f}.lu button+button{background:none;color:#bfe593;margin-top:6px}`;
+  css.textContent = `body>dialog.lc,body>dialog.lu{visibility:visible!important}dialog.lc::before,dialog.lu::before{display:none!important}.lc{border:0;margin:0;padding:max(24px,env(safe-area-inset-top)) 24px 32px;width:100%;height:100%;max-width:none;max-height:none;background:linear-gradient(#22314f,#1d4f63 45%,#22314f);color:#f3f6fc;overflow:auto}.lc[open]{display:grid;place-items:center}.lc form{width:100%;max-width:340px;display:grid;grid-template-columns:minmax(0,1fr)!important;gap:14px;padding:0}.lc form>*{grid-column:1!important}.lc img{width:min(46vw,170px,24dvh);height:auto;margin:0 auto}.lc h2{text-align:center;font-size:26px;margin:0}.lc p{margin:0;text-align:center;color:#c8d3e8}.lc label{display:grid;gap:6px;font-weight:600}.lc input{font:inherit;font-size:16px;padding:14px;border-radius:14px;border:1px solid #4a5d86;background:#131f38;color:#f3f6fc;width:100%}.lc button{font:inherit;font-weight:700;min-height:50px;border-radius:16px;border:0;cursor:pointer;background:#bfe593;color:#14233f}.lc button.gg{background:#fff;color:#1f1f1f}.lc button.alt{background:none;color:#bfe593}.lc button:disabled{opacity:.6}.lc .er{color:#ffab98;min-height:1.5em}.lu{border:0;border-radius:26px;padding:26px 22px;max-width:340px;width:calc(100% - 40px);background:#22314f;color:#f3f6fc;text-align:center}.lu::backdrop{background:#0b1325b3}.lu h2{margin:0 0 8px;font-size:22px}.lu p{margin:0 0 18px;color:#c8d3e8}.lu button{font:inherit;font-weight:700;width:100%;min-height:50px;border-radius:16px;border:0;cursor:pointer;background:#bfe593;color:#14233f}.lu button+button{background:none;color:#bfe593;margin-top:6px}`;
   document.head.append(css);
 
   /* ---------- conta ---------- */
   /* O link libera o aparelho, que fica lembrado. O nome e o PIN são de cada aparelho (ver LOCAL). */
   const ls = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch {} } };
   const codeOf = x => (x.match(/(?:convite|entrar)=([\w-]+)/) || x.trim().match(/^([\w-]{20,100})$/) || [])[1] || '';
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), installed = navigator.standalone === true || matchMedia('(display-mode:standalone)').matches;
-  /* No iPhone, sem manifest, o ícone guarda o endereço aberto com o link, e o primeiro acesso acontece já dentro do app. */
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  /* No iPhone, sem manifest, o ícone guarda o endereço aberto, com o link. */
   if (!ios) { const m = document.createElement('link'); m.rel = 'manifest'; m.href = 'manifest.webmanifest'; document.head.append(m) }
   let invite = codeOf(location.hash) || codeOf(location.search);
   if (invite && invite === ls.get('luiza-link')) invite = '';
@@ -29,28 +29,20 @@
       const r = await fetch(URL_ + '/functions/v1/primeiro-acesso', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) return ERR[j.error] ? j.error : 'net';
       for (let i = 0; ; i++) { const { error } = await sb.auth.verifyOtp({ token_hash: j.token, type: 'magiclink' }); if (!error) break; if (i === 2) return 'net'; await new Promise(r => setTimeout(r, 800)) }
-      ls.set('luiza-link', code); ls.set('luiza-lock', null); if (!installed) history.replaceState(null, '', location.pathname); return '';
+      ls.set('luiza-link', code); ls.set('luiza-lock', null); /* no iPhone o link fica no endereço para o ícone da Tela de Início também abrir direto */ history.replaceState(null, '', location.pathname + (ios ? '?entrar=' + code + '#entrar=' + code : '')); return '';
     } catch { return 'net' }
   }
   function login(err) {
     return new Promise(done => {
       const d = document.createElement('dialog'); d.className = 'lc'; d.addEventListener('cancel', e => e.preventDefault()); document.body.append(d);
       const logo = `<img src="logo.webp" width="520" height="625" alt="Luiza's Cleaning">`;
-      const guide = () => {
-        /* o iPhone pode cortar o que vem depois do # ao criar o ícone, então o código vai também no endereço; ele vale uma vez só */
-        history.replaceState(null, '', location.pathname + '?entrar=' + invite + '#entrar=' + invite);
-        d.innerHTML = `<form>${logo}<h2>${t('Coloque o app no iPhone', 'Add the app to your iPhone')}</h2><ol><li>${t('Toque em <b>Compartilhar</b>, o quadradinho com a seta para cima.', 'Tap <b>Share</b>, the square with the arrow up.')}</li><li>${t('Escolha <b>Adicionar à Tela de Início</b>.', 'Choose <b>Add to Home Screen</b>.')}</li><li>${t('Abra o app pelo ícone novo e crie seu nome e PIN.', 'Open the app from the new icon and create your name and PIN.')}</li></ol><p class="er" role="status"></p><button type="button">${t('Copiar código de acesso', 'Copy access code')}</button><button type="button" class="alt">${t('Usar só no navegador', 'Use in the browser only')}</button></form>`;
-        const [a, b] = d.querySelectorAll('button'), er = d.querySelector('.er');
-        a.onclick = async () => { try { await navigator.clipboard.writeText(invite); er.textContent = t('Copiado. Só precisa colar se o app pedir.', 'Copied. You only need to paste it if the app asks.') } catch { er.textContent = invite } };
-        b.onclick = async () => { b.disabled = true; const e = await redeem(invite); if (e) ask(e, invite); else end() };
-      };
       const ask = (e, v = '') => {
         d.innerHTML = `<form>${logo}<h2>${t('Liberar este celular', 'Unlock this phone')}</h2><p>${t('Cole o link ou o código de acesso que você recebeu.', 'Paste the access link or code you received.')}</p><label>${t('Link ou código', 'Link or code')}<input name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><p class="er" role="alert"></p><button>${t('Continuar', 'Continue')}</button></form>`;
         const f = d.querySelector('form'), er = d.querySelector('.er'), b = d.querySelector('button'); f.code.value = v; if (e) er.textContent = t(...ERR[e]);
         f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; er.textContent = ''; const c = codeOf(f.code.value), x = c ? await redeem(c) : 'invite'; if (!x) return end(); er.textContent = t(...ERR[x]); b.disabled = false };
       };
       const end = () => { invite = ''; d.close(); d.remove(); done() };
-      if (invite && !err) guide(); else ask(err, err === 'net' ? invite : ''); d.showModal();
+      ask(err, err === 'net' ? invite : ''); d.showModal();
     });
   }
   /* a abertura com a logo piscando toca antes do primeiro acesso */
@@ -61,7 +53,7 @@
       if (invite && !(await redeem(invite))) { invite = ''; return }
       invite = '';
       try { if (await allowed()) return; err = 'none'; await sb.auth.signOut({ scope: 'local' }) } catch { return }
-    } else if (invite && (!ios || installed)) { err = await redeem(invite); if (!err) { invite = ''; return } }
+    } else if (invite) { err = await redeem(invite); if (!err) { invite = ''; return } }
     await splash; await login(err);
   })();
   window.LC = { backup: () => backup() };
