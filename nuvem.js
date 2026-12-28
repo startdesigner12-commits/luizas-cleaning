@@ -57,7 +57,7 @@
     } else if (invite) { err = await redeem(invite); if (!err) { invite = ''; return } }
     await splash; await login(err);
   })();
-  window.LC = { backup: () => backup(), push: () => push() };
+  window.LC = { backup: () => backup(), push: () => push(), update: () => update() };
   sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && started) location.reload() });
 
   /* ---------- dados ---------- */
@@ -159,7 +159,7 @@
       const text = !can ? t('Abra o app pelo ícone na Tela de Início do iPhone. Os avisos não funcionam dentro do Safari.', 'Open the app from its Home Screen icon. Alerts do not work inside Safari.')
         : no ? t("Os avisos estão bloqueados neste celular. Abra Ajustes, toque em Notificações, escolha Luiza's Cleaning e ligue Permitir Notificações.", "Alerts are blocked on this phone. Open Settings, tap Notifications, choose Luiza's Cleaning and turn on Allow Notifications.")
         : t('Eles chegam na tela de bloqueio, mesmo com o app fechado:', 'They arrive on the lock screen, even with the app closed:');
-      d.innerHTML = `<h2 id="pnh">${title}</h2><p>${text}</p>${can && !no ? `<ul class="pn"><li><b>${t('Pagamento', 'Payment')}</b>${t('No dia seguinte à limpeza, às 9h', 'The day after the cleaning, at 9 AM')}</li><li><b>${t('Limpeza de amanhã', "Tomorrow's cleaning")}</b>${t('Horário e quem vai, às 18h', 'Time and who is going, at 6 PM')}</li><li><b>${t('Atualização do app', 'App update')}</b>${t('Quando sair uma versão nova', 'When a new version is out')}</li></ul><p class="ph">${t('Horários do Reino Unido.', 'UK time.')}</p>` : ''}<p role="status">${msg}</p>${can && !no ? `<button data-a="${on ? 'test' : 'on'}" ${busy ? 'disabled' : ''}>${busy ? t('Aguarde…', 'Please wait…') : on ? t('Enviar um teste', 'Send a test') : t('Ligar avisos', 'Turn on alerts')}</button>` : ''}${on ? `<button class="lt" data-a="off" ${busy ? 'disabled' : ''}>${t('Desligar neste celular', 'Turn off on this phone')}</button>` : ''}<button class="lt" data-a="x">${on || !can || no ? t('Fechar', 'Close') : t('Agora não', 'Not now')}</button>`;
+      d.innerHTML = `<h2 id="pnh">${title}</h2><p>${text}</p>${can && !no ? `<ul class="pn"><li><b>${t('Pagamento do cliente', 'Client payment')}</b>${t('No dia seguinte à limpeza, às 9h', 'The day after the cleaning, at 9 AM')}</li><li><b>${t('Limpeza de amanhã', "Tomorrow's cleaning")}</b>${t('Horário e quem vai, às 18h', 'Time and who is going, at 6 PM')}</li><li><b>${t('Pagar a equipe', 'Pay the team')}</b>${t('A partir de domingo, às 9h, se faltar pagar', 'From Sunday, at 9 AM, if someone is unpaid')}</li><li><b>${t('Atualização do app', 'App update')}</b>${t('Quando sair uma versão nova', 'When a new version is out')}</li></ul><p class="ph">${t('Horários do Reino Unido.', 'UK time.')}</p>` : ''}<p role="status">${msg}</p>${can && !no ? `<button data-a="${on ? 'test' : 'on'}" ${busy ? 'disabled' : ''}>${busy ? t('Aguarde…', 'Please wait…') : on ? t('Enviar um teste', 'Send a test') : t('Ligar avisos', 'Turn on alerts')}</button>` : ''}${on ? `<button class="lt" data-a="off" ${busy ? 'disabled' : ''}>${t('Desligar neste celular', 'Turn off on this phone')}</button>` : ''}<button class="lt" data-a="x">${on || !can || no ? t('Fechar', 'Close') : t('Agora não', 'Not now')}</button>`;
     }
     d.onclick = e => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
@@ -185,12 +185,30 @@
   /* ---------- aviso de atualização ---------- */
   /* só aparece sem nenhuma janela aberta, para não perder o que está sendo digitado; atualiza sozinho, reinicia e volta no PIN */
   const free = () => !document.hidden && !document.querySelector('dialog[open]');
+  /* devolve a versão nova, ou '' se este aparelho já está na última */
+  async function newer() {
+    const get = async (u, o) => { const r = await fetch(u, o); if (!r.ok) throw Error(r.status); return r };
+    const v = (await (await get('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).v; if (!v || v === VERSION) return '';
+    /* renova a página guardada e confere se ela já é a nova, para não reiniciar à toa */
+    const page = await (await get(location.pathname + location.search, { cache: 'reload' })).text(); return page.includes(`name="app-version" content="${v}"`) ? v : '';
+  }
+  /* tela Atualização do menu: verifica assim que abre */
+  function update() {
+    const d = document.createElement('dialog'); d.className = 'lu'; d.setAttribute('aria-labelledby', 'uph'); document.body.append(d); d.onclose = () => d.remove();
+    let found = '';
+    const show = (title, text, main, off) => { d.innerHTML = `<h2 id="uph">${title}</h2><p>${t('Versão neste celular:', 'Version on this phone:')} <b>${VERSION}</b></p><p role="status">${text}</p><button data-a="go" ${off ? 'disabled' : ''}>${main}</button><button class="lt" data-a="x">${t('Fechar', 'Close')}</button>` };
+    const look = async () => {
+      show(t('Atualização', 'Update'), t('Verificando…', 'Checking…'), t('Verificar de novo', 'Check again'), true);
+      try { found = await newer(); found ? show(t('Tem uma atualização', 'There is an update'), t('Versão nova: ', 'New version: ') + found + '. ' + t('O app vai reiniciar e pedir o PIN.', 'The app will restart and ask for the PIN.'), t('Atualizar agora', 'Update now')) : show(t('O app está atualizado', 'The app is up to date'), t('Não tem nenhuma versão nova agora.', 'There is no new version right now.'), t('Verificar de novo', 'Check again')) }
+      catch { show(t('Não consegui verificar', 'Could not check'), t('Confira a internet e tente de novo.', 'Check the internet and try again.'), t('Tentar de novo', 'Try again')) }
+    };
+    d.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'x') return d.close(); if (!found) return look(); b.disabled = true; b.textContent = t('Atualizando…', 'Updating…'); location.reload() };
+    d.showModal(); look();
+  }
   async function check() {
     if (!free()) return;
     try {
-      const v = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).v; if (!v || v === VERSION) return;
-      /* renova a página guardada e confere se ela já é a nova, para não reiniciar à toa */
-      const page = await (await fetch(location.pathname + location.search, { cache: 'reload' })).text(); if (!page.includes(`name="app-version" content="${v}"`) || !free()) return;
+      if (!await newer() || !free()) return;
       const d = document.createElement('dialog'); d.className = 'lu'; d.setAttribute('aria-labelledby', 'luh'); d.innerHTML = `<img src="boneca.webp" alt=""><h2 id="luh">${t('Tem uma atualização', 'There is an update')}</h2><p>${t('O app vai atualizar e reiniciar. Depois é só digitar seu PIN.', 'The app will update and restart. Then just enter your PIN.')}</p><button></button>`;
       const b = d.querySelector('button'); let n = 10, tick;
       const go = () => { clearInterval(tick); b.disabled = true; b.textContent = t('Atualizando…', 'Updating…'); location.reload() };
